@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ProductController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -10,4 +11,12 @@ Route::post('logout', [AuthController::class, 'logout'])->middleware('auth:sanct
 Route::prefix('user')->controller(UserController::class)->middleware('auth:sanctum')->group(function ($route) {
   $route->get('', 'index');
   $route->post('', 'store');
+});
+
+Route::prefix('product')->controller(ProductController::class)->middleware('auth:sanctum')->group(function ($route) {
+  $route->post('', 'store');
+  $route->get('', 'index');
+  $route->get('/{id}', 'show');
+  $route->put('/{id}', 'update');
+  $route->delete('/{id}', 'destroy');
 });
