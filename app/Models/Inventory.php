@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Inventory extends Model
 {
@@ -16,5 +18,15 @@ class Inventory extends Model
   public function items(): HasMany
   {
     return $this->hasMany(InventoryItem::class);
+  }
+
+  public function original(): BelongsTo
+  {
+    return $this->belongsTo(Inventory::class, 'inventory_id');
+  }
+
+  public function correction(): HasOne
+  {
+    return $this->hasOne(Inventory::class, 'inventory_id');
   }
 }

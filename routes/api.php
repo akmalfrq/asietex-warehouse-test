@@ -34,6 +34,7 @@ Route::prefix('partner')->controller(PartnerController::class)->middleware('auth
 Route::prefix('inventory')->controller(InventoryController::class)->middleware('auth:sanctum')->group(function ($route) {
   $route->post('', 'store');
   $route->post('adjustment', 'storeAdjustment');
+  $route->post('{id}/correction', 'storeCorrection');
   $route->get('', 'index');
   $route->get('{id}', 'show');
   // $route->put('/{id}', 'update');

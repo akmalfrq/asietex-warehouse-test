@@ -124,8 +124,83 @@ class InventoryController extends Controller
 
   public function show(int $id)
   {
-    $inventory = Inventory::find($id);
+    $inventory = Inventory::with('items')->find($id);
     return $this->responseSuccess('Data retrieved', $inventory);
+  }
+
+  public function storeCorrection(Request $request, int $id)
+  {
+    $validated = $request->validate([
+      'txn_date' => 'required|date',
+      'description' => 'required|string|max:500', // alasan koreksi wajib
+    ]);
+
+    $data = DB::transaction(function () use ($validated, $id, $request) {
+      $original = Inventory::lockForUpdate()->findOrFail($id);
+      $original->load('items');
+
+      if ($original->txn_type === 'c') {
+        throw ValidationException::withMessages([
+          'id' => ['Transaksi koreksi tidak dapat dikoreksi lagi.'],
+        ]);
+      }
+
+      if (Inventory::where('inventory_id', $original->id)->exists()) {
+        throw ValidationException::withMessages([
+          'id' => ["Transaksi {$original->txn_number} sudah pernah dikoreksi."],
+        ]);
+      }
+
+      $deltas = $original->items->groupBy('product_id')
+        ->map(fn($rows) => -$rows->sum(fn($r) => $r->qty * $r->qty_sign));
+
+      $productIds = $deltas->keys()->all();
+
+      $products = Product::whereIn('id', $productIds)->orderBy('id')
+        ->lockForUpdate()->pluck('name', 'id');
+
+      ProductStock::insertOrIgnore(
+        array_map(fn($pid) => [
+          'product_id' => $pid,
+          'balance' => 0,
+          'created_at' => now(),
+          'updated_at' => now(),
+        ], $productIds)
+      );
+
+      $stocks = ProductStock::whereIn('product_id', $productIds)->orderBy('product_id')
+        ->lockForUpdate()
+        ->get()->keyBy('product_id');
+
+      $data = Inventory::create([
+        'txn_number' => $this->_generateNumber($validated['txn_date']),
+        'txn_date' => $validated['txn_date'],
+        'partner_id' => $original->partner_id,
+        'txn_type' => 'c',
+        'description' => $validated['description'],
+        'user_id' => $request->user()->id,
+        'inventory_id' => $original->id,
+      ]);
+
+      $data->items()->createMany(
+        $original->items->map(fn($item) => [
+          'product_id' => $item->product_id,
+          'qty' => $item->qty,
+          'qty_sign' => -$item->qty_sign,
+        ])->all()
+      );
+
+      foreach ($deltas as $productId => $delta) {
+        if ($delta !== 0) {
+          $stocks[$productId]->increment('balance', $delta);
+        }
+      }
+
+      return $data;
+    }, 3);
+
+    $data->load('items');
+    return $this->responseSuccess('Correction has saved successfully', $data, code: 201);
   }
 
   public function storeAdjustment(Request $request)
