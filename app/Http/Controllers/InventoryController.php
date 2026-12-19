@@ -128,6 +128,95 @@ class InventoryController extends Controller
     return $this->responseSuccess('Data retrieved', $inventory);
   }
 
+  public function storeAdjustment(Request $request)
+  {
+    $validated = $request->validate([
+      'txn_date' => 'required|date',
+      'partner_id' => 'nullable|exists:partners,id',
+      'description' => 'nullable|string|max:500',
+      'items' => 'required|array|min:1|max:200',
+      'items.*.product_id' => 'required|integer|min:1|distinct',
+      'items.*.actual_qty' => 'required|integer|min:0|max:1000000',
+    ]);
+
+    $validated['user_id'] = $request->user()->id;
+    $validated['txn_type'] = 'a';
+
+    $items = $validated['items'];
+    unset($validated['items']);
+
+    $inventory = DB::transaction(function () use ($validated, $items) {
+      $productIds = collect($items)->pluck('product_id')->all();
+      $actuals = collect($items)->pluck('actual_qty', 'product_id');
+
+      $products = Product::whereIn('id', $productIds)
+        ->orderBy('id')
+        ->lockForUpdate()
+        ->pluck('name', 'id');
+
+      if ($products->count() !== count($productIds)) {
+        $errors = [];
+        foreach ($items as $i => $item) {
+          if (!$products->has($item['product_id'])) {
+            $errors["items.$i.product_id"] = "Produk dengan ID {$item['product_id']} tidak ditemukan.";
+          }
+        }
+        throw ValidationException::withMessages($errors);
+      }
+
+      ProductStock::insertOrIgnore(
+        array_map(fn($id) => [
+          'product_id' => $id,
+          'balance' => 0,
+          'created_at' => now(),
+          'updated_at' => now(),
+        ], $productIds)
+      );
+
+      $stocks = ProductStock::whereIn('product_id', $productIds)
+        ->orderBy('product_id')
+        ->lockForUpdate()
+        ->get()
+        ->keyBy('product_id');
+
+      $adjustItems = [];
+      foreach ($items as $item) {
+        $diff = $item['actual_qty'] - $stocks[$item['product_id']]->balance;
+
+        // tidak ada selisih
+        if ($diff === 0) continue;
+
+        $adjustItems[] = [
+          'product_id' => $item['product_id'],
+          'qty' => abs($diff),
+          'qty_sign' => $diff > 0 ? 1 : -1,
+        ];
+      }
+
+      if (!$adjustItems) {
+        throw ValidationException::withMessages([
+          'items' => ['Tidak ada selisih antara saldo sistem dan jumlah fisik, adjustment tidak dibuat'],
+        ]);
+      }
+
+      $validated['txn_number'] = $this->_generateNumber($validated['txn_date']);
+
+      $inventory = Inventory::create($validated);
+      $inventory->items()->createMany($adjustItems);
+
+      foreach ($adjustItems as $row) {
+        $stocks[$row['product_id']]->update([
+          'balance' => $actuals[$row['product_id']],
+        ]);
+      }
+
+      return $inventory;
+    }, 3);
+
+    $inventory->load('items');
+    return $this->responseSuccess('Adjustment has saved successfully', $inventory, code: 201);
+  }
+
   public function update(Request $request, int $id)
   {
     $inventory = Inventory::find($id);
