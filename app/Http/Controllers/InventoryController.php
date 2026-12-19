@@ -31,7 +31,7 @@ class InventoryController extends Controller
       ->value('txn_number');
 
     $next = $last ? ((int) substr($last, -5)) + 1 : 1;
-    return $prefix . str_pad($next, 5, '0', STR_PAD_LEFT);;
+    return $prefix . str_pad($next, 5, '0', STR_PAD_LEFT);
   }
 
   public function store(Request $request)
@@ -290,6 +290,55 @@ class InventoryController extends Controller
 
     $inventory->load('items');
     return $this->responseSuccess('Adjustment has saved successfully', $inventory, code: 201);
+  }
+  public function recap(Request $request)
+  {
+    $validated = $request->validate([
+      'start_date' => 'required|date_format:Y-m-d',
+      'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date',
+      'product_id' => 'nullable|integer|min:1',
+    ]);
+
+    $startDate = $validated['start_date'];
+    $endDate = $validated['end_date'];
+
+    $rows = DB::table('inventory_items as ii')
+      ->join('inventories as i', 'i.id', '=', 'ii.inventory_id')
+      ->join('products as p', 'p.id', '=', 'ii.product_id')
+      ->where('i.txn_date', '<=', $endDate)
+      ->when($validated['product_id'] ?? null, fn($q, $id) => $q->where('p.id', $id))
+      ->groupBy('p.id', 'p.name')
+      ->selectRaw(
+        "p.id AS product_id,
+       p.name,
+       COALESCE(SUM(CASE WHEN i.txn_date < ? THEN ii.qty * ii.qty_sign ELSE 0 END), 0) AS opening_balance,
+       COALESCE(SUM(CASE WHEN i.txn_date >= ? AND ii.qty_sign > 0 THEN ii.qty ELSE 0 END), 0) AS total_in,
+       COALESCE(SUM(CASE WHEN i.txn_date >= ? AND ii.qty_sign < 0 THEN ii.qty ELSE 0 END), 0) AS total_out",
+        [$startDate, $startDate, $startDate]
+      )
+      ->havingRaw('opening_balance <> 0 OR total_in <> 0 OR total_out <> 0')
+      ->orderBy('p.name')
+      ->get()
+      ->map(function ($row) {
+        $opening = (int) $row->opening_balance;
+        $in = (int) $row->total_in;
+        $out = (int) $row->total_out;
+
+        return [
+          'product_id' => (int) $row->product_id,
+          'name' => $row->name,
+          'opening_balance' => $opening,
+          'total_in' => $in,
+          'total_out' => $out,
+          'closing_balance' => $opening + $in - $out,
+        ];
+      });
+
+    return $this->responseSuccess('Stock recap', [
+      'period_start' => $startDate,
+      'period_end' => $endDate,
+      'items' => $rows,
+    ]);
   }
 
   public function update(Request $request, int $id)

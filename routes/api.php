@@ -36,6 +36,7 @@ Route::prefix('inventory')->controller(InventoryController::class)->middleware('
   $route->post('adjustment', 'storeAdjustment');
   $route->post('{id}/correction', 'storeCorrection');
   $route->get('', 'index');
+  $route->get('recap', 'recap');
   $route->get('{id}', 'show');
   // $route->put('/{id}', 'update');
   // $route->delete('/{id}', 'destroy');
