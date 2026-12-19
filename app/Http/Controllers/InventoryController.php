@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Inventory;
+use App\Models\Product;
+use App\Models\ProductStock;
+use App\Traits\ApiResponse;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class InventoryController extends Controller
+{
+  use ApiResponse;
+
+  public function index()
+  {
+    $inventories = Inventory::all();
+    return $this->responseSuccess('Data retrieved', $inventories);
+  }
+
+  private function _generateNumber($date)
+  {
+    $prefix = 'IVN-' . Carbon::parse($date)->format('Y');
+
+    $last = Inventory::where('txn_number', 'like', $prefix . '%')
+      ->orderByDesc('txn_number')
+      ->lockForUpdate()
+      ->value('txn_number');
+
+    $next = $last ? ((int) substr($last, -5)) + 1 : 1;
+    return $prefix . str_pad($next, 5, '0', STR_PAD_LEFT);;
+  }
+
+  public function store(Request $request)
+  {
+    $validated = $request->validate([
+      'txn_date' => 'required|date',
+      'partner_id' => 'required|exists:partners,id',
+      'txn_type' => 'required|in:i,o',
+      'description' => 'nullable|string',
+      'items' => 'required|array|min:1',
+      'items.*.product_id' => 'required|integer|min:1',
+      'items.*.qty' => 'required|integer|min:1',
+    ]);
+
+    $validated['user_id'] = $request->user()->id;
+    $validated['txn_number'] = $this->_generateNumber($validated['txn_date']);
+    $qtySign = $validated['txn_type'] == 'i' ? 1 : -1;
+
+    $validatedItems = array_map(fn($item) => [
+      ...$item,
+      'qty_sign' => $qtySign,
+    ], $validated['items']);
+
+    unset($validated['items']);
+
+    $inventory = DB::transaction(function () use ($validated, $validatedItems, $qtySign) {
+      $totals = collect($validatedItems)->groupBy('product_id')->map(fn($rows) => $rows->sum('qty'));
+      $productIds = $totals->keys()->all();
+
+      $products = Product::whereIn('id', $productIds)
+        ->orderBy('id')
+        ->lockForUpdate()
+        ->pluck('name', 'id');
+
+      if ($products->count() !== count($productIds)) {
+        $missingProducts = [];
+
+        foreach ($validatedItems as $i => $item) {
+          if (!$products->has($item['product_id'])) {
+            $missingProducts["items.$i.product_id"] = "Produk dengan ID {$item['product_id']} tidak ditemukan.";
+          }
+        }
+
+        throw ValidationException::withMessages($missingProducts);
+      }
+
+      ProductStock::insertOrIgnore(
+        array_map(fn($id) => [
+          'product_id' => $id,
+          'balance' => 0,
+          'created_at' => now(),
+          'updated_at' => now(),
+        ], $productIds)
+      );
+
+      $stocks = ProductStock::whereIn('product_id', $productIds)
+        ->orderBy('product_id')
+        ->lockForUpdate()
+        ->get()
+        ->keyBy('product_id');
+
+      // Validasi barang keluar tidak melebihi saldo
+      if ($qtySign === -1) {
+        $errors = [];
+
+        foreach ($totals as $productId => $totalQty) {
+          $balance = $stocks[$productId]->balance;
+          if ($totalQty > $balance) {
+            $errors[] = "Stok produk \"{$products[$productId]}\" tidak mencukupi. Saldo saat ini: {$balance}, jumlah keluar diminta: {$totalQty}.";
+          }
+        }
+
+        if ($errors) throw ValidationException::withMessages(['items' => $errors]);
+      }
+
+      $inventory = Inventory::create($validated);
+      $inventory->items()->createMany($validatedItems);
+
+      // Update saldo
+      foreach ($totals as $productId => $totalQty) {
+        $stocks[$productId]->increment('balance', $qtySign * $totalQty);
+      }
+
+      return $inventory;
+    }, 3);
+
+    $inventory->load('items');
+    return $this->responseSuccess('Data has saved successfully', $inventory, code: 201);
+  }
+
+  public function show(int $id)
+  {
+    $inventory = Inventory::find($id);
+    return $this->responseSuccess('Data retrieved', $inventory);
+  }
+
+  public function update(Request $request, int $id)
+  {
+    $inventory = Inventory::find($id);
+    if (!$inventory) return $this->responseError('Data not found', $id, code: 404);
+
+    $validated = $request->validate([
+      'name' => 'sometimes|required|string',
+      'type' => 'sometimes|required|in:c,s',
+      'contact' => 'sometimes|nullable|string|max:20',
+      'description' => 'sometimes|nullable|string',
+    ]);
+
+    $inventory->update($validated);
+
+    return $this->responseSuccess('Data successfully updated', $inventory);
+  }
+
+  public function destroy($id)
+  {
+    $inventory = Inventory::find($id);
+    if (!$inventory) return $this->responseError('Data not found', $id, code: 404);
+    $inventory->delete();
+    return $this->responseSuccess('Data successfully deleted', $inventory);
+  }
+}

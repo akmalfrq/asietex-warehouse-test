@@ -16,9 +16,17 @@ class DatabaseSeeder extends Seeder
   {
     // User::factory(10)->create();
 
-    DB::table('users')->truncate();
-    DB::table('products')->truncate();
-    DB::table('partners')->truncate();
+    DB::table('inventory_items')->delete();
+    DB::table('inventories')->delete();
+    DB::table('partners')->delete();
+    DB::table('products')->delete();
+    DB::table('users')->delete();
+
+    DB::statement('ALTER TABLE inventory_items AUTO_INCREMENT = 1');
+    DB::statement('ALTER TABLE inventories AUTO_INCREMENT = 1');
+    DB::statement('ALTER TABLE partners AUTO_INCREMENT = 1');
+    DB::statement('ALTER TABLE products AUTO_INCREMENT = 1');
+    DB::statement('ALTER TABLE users AUTO_INCREMENT = 1');
 
     $pwd = Hash::make(env('USER_PASSWORD', 'password'));
     User::factory()->createMany([
