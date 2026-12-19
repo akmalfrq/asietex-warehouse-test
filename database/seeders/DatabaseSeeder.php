@@ -16,6 +16,10 @@ class DatabaseSeeder extends Seeder
   {
     // User::factory(10)->create();
 
+    DB::table('users')->truncate();
+    DB::table('products')->truncate();
+    DB::table('partners')->truncate();
+
     $pwd = Hash::make(env('USER_PASSWORD', 'password'));
     User::factory()->createMany([
       [
@@ -30,16 +34,17 @@ class DatabaseSeeder extends Seeder
       ],
       [
         'name' => 'Petugas 2',
-        'email' => 'petugas1@mail.com',
+        'email' => 'petugas2@mail.com',
         'password' => $pwd,
       ],
       [
         'name' => 'Petugas 3',
-        'email' => 'petugas1@mail.com',
+        'email' => 'petugas3@mail.com',
         'password' => $pwd,
       ]
     ]);
 
+    // Product
     $now = now();
     $products = [
       ['name' => 'Kertas HVS A4 70gsm', 'min_stock' => 20, 'created_at' => $now, 'updated_at' => $now],
@@ -75,5 +80,102 @@ class DatabaseSeeder extends Seeder
     ];
 
     DB::table('products')->insert($products);
+
+    //
+    //Partner
+    $partners = [
+      // Customers
+      [
+        'name' => 'PT Maju Bersama',
+        'type' => 'c',
+        'contact' => '081234567801',
+        'description' => 'Perusahaan jasa konstruksi',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'CV Sumber Rezeki',
+        'type' => 'c',
+        'contact' => '081234567802',
+        'description' => 'Usaha perdagangan umum',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'PT Digital Nusantara',
+        'type' => 'c',
+        'contact' => '081234567803',
+        'description' => 'Perusahaan teknologi informasi',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'CV Berkah Mandiri',
+        'type' => 'c',
+        'contact' => '081234567804',
+        'description' => 'Perusahaan distribusi dan perdagangan',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'PT Cipta Karya Indonesia',
+        'type' => 'c',
+        'contact' => '081234567805',
+        'description' => 'Perusahaan konsultan dan kontraktor',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'One Time Customer',
+        'type' => 'c',
+        'contact' => null,
+        'description' => null,
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+
+      // Suppliers
+      [
+        'name' => 'PT Sinar Stationery',
+        'type' => 's',
+        'contact' => '081234567806',
+        'description' => 'Supplier alat tulis kantor',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'CV Mitra ATK',
+        'type' => 's',
+        'contact' => '081234567807',
+        'description' => 'Distributor perlengkapan kantor',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'PT Kertas Indonesia',
+        'type' => 's',
+        'contact' => '081234567808',
+        'description' => 'Supplier kertas dan produk percetakan',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'CV Aneka Perlengkapan',
+        'type' => 's',
+        'contact' => '081234567809',
+        'description' => 'Supplier perlengkapan operasional kantor',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+      [
+        'name' => 'PT Global Office Supply',
+        'type' => 's',
+        'contact' => '081234567810',
+        'description' => 'Distributor kebutuhan kantor dan ATK',
+        'created_at' => $now,
+        'updated_at' => $now,
+      ],
+    ];
+    DB::table('partners')->insert($partners);
   }
 }
