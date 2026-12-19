@@ -18,6 +18,12 @@ return new class extends Migration
       $table->foreignId('user_id')->nullable();
       $table->timestamps();
     });
+
+    Schema::create('product_stocks', function (Blueprint $table) {
+      $table->foreignId('product_id')->primary()->constrained()->cascadeOnDelete();
+      $table->integer('balance')->default(0);
+      $table->timestamps();
+    });
   }
 
   /**
@@ -25,6 +31,7 @@ return new class extends Migration
    */
   public function down(): void
   {
+    Schema::dropIfExists('product_stocks');
     Schema::dropIfExists('products');
   }
 };
