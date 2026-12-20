@@ -17,7 +17,7 @@ class InventoryController extends Controller
 
   public function index()
   {
-    $inventories = Inventory::all();
+    $inventories = Inventory::with(['partner:id,name', 'user:id,name'])->get();
     return $this->responseSuccess('Data retrieved', $inventories);
   }
 
@@ -97,14 +97,17 @@ class InventoryController extends Controller
       if ($qtySign === -1) {
         $errors = [];
 
-        foreach ($totals as $productId => $totalQty) {
+        foreach ($validatedItems as $i => $item) {
+          $productId = $item['product_id'];
           $balance = $stocks[$productId]->balance;
+          $totalQty = $totals[$productId];
+
           if ($totalQty > $balance) {
-            $errors[] = "Stok produk \"{$products[$productId]}\" tidak mencukupi. Saldo saat ini: {$balance}, jumlah keluar diminta: {$totalQty}.";
+            $errors["items.$i.qty"] = "Stok produk {$products[$productId]} tidak mencukupi. Saldo: {$balance}, jumlah diminta: {$totalQty}.";
           }
         }
 
-        if ($errors) throw ValidationException::withMessages(['items' => $errors]);
+        if ($errors) throw ValidationException::withMessages($errors);
       }
 
       $inventory = Inventory::create($validated);
@@ -124,7 +127,7 @@ class InventoryController extends Controller
 
   public function show(int $id)
   {
-    $inventory = Inventory::with('items')->find($id);
+    $inventory = Inventory::withExists('correction as has_correction')->with(['partner:id,name', 'user:id,name', 'items.product:id,name'])->find($id);
     return $this->responseSuccess('Data retrieved', $inventory);
   }
 

@@ -15,6 +15,16 @@ class Inventory extends Model
     'updated_at' => 'datetime:Y-m-d H:i:s'
   ];
 
+  public function partner(): BelongsTo
+  {
+    return $this->belongsTo(Partner::class);
+  }
+
+  public function user(): BelongsTo
+  {
+    return $this->belongsTo(User::class);
+  }
+
   public function items(): HasMany
   {
     return $this->hasMany(InventoryItem::class);
@@ -27,6 +37,6 @@ class Inventory extends Model
 
   public function correction(): HasOne
   {
-    return $this->hasOne(Inventory::class, 'inventory_id');
+    return $this->hasOne(Inventory::class, 'inventory_id')->where('txn_type', 'c');
   }
 }
