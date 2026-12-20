@@ -14,8 +14,20 @@
     > MySQL
     > Composer >= 2.8.8 atau terbaru
 
+- Cara menjalankan aplikasi:
+
+    > pastikan composer sudah terinstall
+    > jalankan di cmd di root project: composer install
+    > copy file [.env.example] dengan nama baru [.env], lalu ubah bagian database (lihat point cara mengisi konfigurasi)
+    > siapkan database (lihat point cara menyiapkan database)
+    > jalankan di cmd di root project:
+
+        - php artisan key:generate
+        - php artisan install:api
+        - php artisan migrate
+        - php artisan db:seed
+
 - Cara mengisi konfigurasi (.env):
-  Copy file [.env.example] dengan nama baru [.env], lalu ubah bagian database. Contoh jika menggunakan mariaDB:
 
     > DB_CONNECTION=mysql
     > DB_HOST=127.0.0.1
@@ -28,15 +40,6 @@
 
     > install mysql/mariadb langsung atau menggunakan laragon
     > Buat database dengan nama {nama_database} yang sudah di atur pada file .env
-
-- Cara menjalankan aplikasi:
-
-    > pastikan composer sudah terinstall
-    > jalankan di cmd: composer create-project laravel/laravel:^12.0 nama-folder-project
-    > cd nama-folder-project
-    > php artisan install:api
-    > php artisan migrate
-    > php artisan db:seed
 
 ## 2. Akun Uji Coba
 
